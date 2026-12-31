@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Test chat</title><link rel="icon" href="data:,">
+<style>:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:light-dark(#f4f3f0,#171716);color:light-dark(#1d1c1a,#f1efea)}
+header{padding:12px 24px;border-bottom:1px solid light-dark(#d9d6cf,#3a3936);font-weight:600}header span{font-weight:400;opacity:.75}
+#log{max-width:900px;margin:auto;padding:24px;display:grid;gap:16px}
+.me{justify-self:end;max-width:78%;background:light-dark(#dfeae2,#2c3f37);padding:10px 16px;border-radius:16px 16px 4px 16px}.it{max-width:85%}
+.tool{font-size:14px;opacity:.75}iframe{width:100%;border:1px solid light-dark(#d9d6cf,#3a3936);border-radius:14px;height:120px;display:block;background:light-dark(#fff,#1f1f1e)}</style>
+<script type="importmap">/*IMPORTS*/</script></head><body><header>Test chat <span>Scripted messages, real MCP server and preview screen</span></header><div id="log"></div>
+<script type="module">
+import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
+const q = new URLSearchParams(location.search), theme = q.get('theme') || 'light'; document.documentElement.dataset.theme = theme;
+const rpc = async (method, params) => { const r = await fetch('/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params }) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+const add = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; log.append(d); return d; };
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'";
+window.host = { say: (who, text) => { add(who, text); scrollTo({ top: 1e6, behavior: 'smooth' }); }, context: [], files: [], errors: [],
+  async tool(name, args, screen = true) {
+    add('tool', `Post Studio: ${name}`);
+    const result = await rpc('tool', { name, arguments: args });
+    if (!screen) return result;
+    const { contents: [view] } = await rpc('read', { uri: 'ui://post-studio/preview.html' });
+    document.querySelectorAll('iframe').forEach((f) => f.remove());
+    const frame = document.createElement('iframe'); frame.sandbox = 'allow-scripts allow-forms'; frame.title = 'Post preview'; log.append(frame);
+    const bridge = new AppBridge(null, { name: 'test-chat', version: '1.0.0' }, { serverTools: {}, downloadFile: {}, updateModelContext: { text: {} } }, { hostContext: { theme, displayMode: 'inline' } });
+    bridge.oncalltool = (p) => rpc('tool', p);
+    bridge.onupdatemodelcontext = async (p) => { host.context.push(p.content[0].text); return {}; };
+    bridge.ondownloadfile = async (p) => { host.files.push(p.contents[0].resource); return {}; };
+    bridge.onsizechange = ({ height }) => { if (height) frame.style.height = `${Math.ceil(height) + 2}px`; };
+    const ready = new Promise((ok) => { bridge.oninitialized = ok; });
+    await bridge.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow));
+    frame.srcdoc = view.text.replace('<head>', () => `<head><meta http-equiv="Content-Security-Policy" content="${CSP}">`);
+    await ready; await bridge.sendToolInput({ arguments: args }); await bridge.sendToolResult(result);
+    scrollTo({ top: 1e6, behavior: 'smooth' });
+    return result;
+  } };
+document.documentElement.dataset.ready = '1';
+</script></body></html>
