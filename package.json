@@ -1,0 +1,18 @@
+{
+  "name": "mcp-post-studio-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo MCP app: brief, progress, preview and approval of a social post inside the chat.",
+  "type": "module",
+  "scripts": { "start": "node src/server.ts", "test": "node --test test/*.test.ts" },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/core": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  }
+}
