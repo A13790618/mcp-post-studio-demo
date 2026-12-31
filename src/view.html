@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post Studio (demo)</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#1f1f1e);--panel:light-dark(#f4f3f0,#2a2a28);--ink:light-dark(#1d1c1a,#f1efea);--dim:light-dark(#63605a,#b3afa6);--line:light-dark(#d9d6cf,#454440);--field:light-dark(#8a867d,#8a867d);
+--go:light-dark(#17302a,#dfeae2);--on-go:light-dark(#fff,#17302a);--ok:light-dark(#1f6b4c,#8fd6b3);--bad:light-dark(#a6321a,#ffab96)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif)}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;padding:20px;max-width:940px;margin:auto;align-items:start}
+.art{background:var(--panel);border-radius:10px;overflow:hidden;aspect-ratio:1;display:grid;place-items:center}
+.art.story{aspect-ratio:9/16;max-height:560px;margin:auto;max-width:100%}
+.art img{width:100%;height:100%;display:block;object-fit:contain}
+ol{list-style:none;margin:0;padding:24px;display:grid;gap:14px;width:100%;max-width:260px}
+li{display:flex;gap:12px;align-items:center;color:var(--dim)}
+li i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
+li.now{color:var(--ink);font-weight:600}li.now i{border-color:var(--ink);border-right-color:transparent;animation:turn 1s linear infinite}
+li.done{color:var(--ink)}li.done i{background:var(--ok);border-color:var(--ok)}
+li.done i::after{content:"";width:5px;height:9px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+li.bad{color:var(--bad);font-weight:600}li.bad i{border-color:var(--bad)}li.bad i::after{content:"!";font:700 12px/1 system-ui}
+@keyframes turn{to{transform:rotate(1turn)}}
+h1{font-size:19px;line-height:1.3;margin:0 0 4px;overflow-wrap:anywhere}
+.state{margin:0 0 14px;color:var(--dim)}.state.ok{color:var(--ok);font-weight:600}.state.bad{color:var(--bad);font-weight:600}
+.caption{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 12px}
+input,textarea{display:block;width:100%;margin-top:4px;font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--field);border-radius:8px;padding:9px 10px;min-height:44px}
+textarea{resize:vertical;min-height:120px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--field);background:transparent;color:var(--ink);cursor:pointer}
+button.go{background:var(--go);border-color:var(--go);color:var(--on-go)}
+button:hover:not(:disabled){filter:brightness(1.12)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid light-dark(#2f6fd0,#8ab8ff);outline-offset:2px}
+.plan{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.note{font-size:13px;color:var(--dim);margin:12px 0 0}
+.alert{color:var(--bad);margin:12px 0 0;font-weight:600}
+@media(max-width:560px){main{grid-template-columns:minmax(0,1fr);padding:14px;gap:16px}.row button{flex:1 1 auto}}
+@media(prefers-reduced-motion:reduce){li.now i{animation:none;border-right-color:var(--ink)}}
+</style>
+</head>
+<body>
+<main hidden>
+  <div class="art" id="art"><ol id="steps" aria-label="Progress"><li><i></i><span>Plan the layout</span></li><li><i></i><span>Draw the image</span></li><li><i></i><span>Final check</span></li></ol><img id="image" alt="" hidden></div>
+  <section>
+    <h1 id="title"></h1>
+    <p class="state" id="state" role="status"></p>
+    <div id="read">
+      <p class="caption" id="caption"></p>
+      <div class="row"><button id="retry" class="go" hidden>Try again</button><button id="edit">Edit text</button><button id="download">Download image</button></div>
+    </div>
+    <form id="form" hidden>
+      <label>Headline on the image<input id="f-headline" maxlength="60" required autocomplete="off"></label>
+      <label>Caption<textarea id="f-caption" maxlength="600" required></textarea></label>
+      <div class="row"><button class="go">Save changes</button><button type="button" id="cancel">Cancel</button></div>
+    </form>
+    <form class="plan" id="plan" hidden>
+      <label><span id="when-label">When to post</span><input type="datetime-local" id="when" required></label>
+      <button class="go" id="approve">Approve and schedule</button>
+      <p class="note" id="zone"></p>
+    </form>
+    <p class="alert" id="alert" role="alert" hidden></p>
+  </section>
+</main>
+<script>/*LIBRARY*/</script>
+<script type="module">
+const local = /*LOCAL*/null;
+const $ = (id) => document.getElementById(id);
+let app, post, image, key, timer, busy = false, touchedTime = false;
+
+const say = (text) => { $('alert').textContent = text || ''; $('alert').hidden = !text; };
+const nice = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const forInput = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const imageUrl = () => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(image);
+
+// One way to call the server, whether the page is inside a chat app or open as a normal web page.
+async function call(name, args) {
+  if (local) {
+    const r = await fetch('/call', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, args }) });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error);
+    return body;
+  }
+  const r = await app.callServerTool({ name, arguments: args });
+  if (r.isError) throw new Error(r.content?.find((c) => c.type === 'text')?.text || 'Something went wrong. Please try again.');
+  return r._meta?.['post-studio/screen'];
+}
+
+function show(next) {
+  if (!next?.post) return;
+  if (post?.id === next.post.id && next.post.version < post.version) return; // an old answer that arrived late
+  const fresh = post?.id !== next.post.id || post.version !== next.post.version;
+  ({ post, image, key } = next);
+  if (fresh) { touchedTime = false; closeEditor(); }
+  document.querySelector('main').hidden = false;
+  const { status } = post, making = status === 'making', failed = status === 'failed', scheduled = status === 'scheduled';
+  $('art').classList.toggle('story', post.format === 'story' && !!image);
+  [...$('steps').children].forEach((li, i) => { li.className = i < post.step ? 'done' : i > post.step ? '' : failed ? 'bad' : making ? 'now' : ''; });
+  $('steps').hidden = !!image; $('image').hidden = !image;
+  if (image) { $('image').src = imageUrl(); $('image').alt = `Post image for ${post.business}. Headline: ${post.headline}`; }
+  $('title').textContent = post.headline;
+  $('caption').textContent = post.caption;
+  $('state').className = 'state' + (scheduled ? ' ok' : failed ? ' bad' : '');
+  const state = making ? 'Making your post' : failed ? post.problem : scheduled ? `Approved for ${nice(post.scheduledFor)}` : post.suggestedFor ? `Suggested in the chat: ${nice(post.suggestedFor)}. It needs your approval.` : 'Ready. Nothing is scheduled yet.';
+  if ($('state').textContent !== state) $('state').textContent = state;
+  $('retry').hidden = !failed; $('download').hidden = !image; $('edit').hidden = making;
+  $('plan').hidden = making || failed || !$('form').hidden;
+  if (!touchedTime) {
+    const t = new Date(Date.now() + 864e5); t.setHours(10, 0, 0, 0);
+    $('when').value = forInput(post.scheduledFor || post.suggestedFor || t);
+  }
+  $('when').min = forInput(Date.now() + 120000);
+  $('approve').textContent = scheduled ? 'Change the time' : 'Approve and schedule';
+  $('zone').textContent = `Your time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}. This is a demo, so nothing is really published.`;
+  clearTimeout(timer);
+  if (making) timer = setTimeout(poll, 700);
+}
+
+let misses = 0;
+async function poll() {
+  const { id, version } = post;
+  try {
+    const next = await call('get_post', { id, wait: false }); misses = 0;
+    if (post.id === id && post.version === version) show(next);
+  } catch (e) {
+    if (++misses < 4) timer = setTimeout(poll, 1500 * misses);
+    else say(`I lost contact with Post Studio. ${e.message}`);
+  }
+}
+
+async function act(name, args = {}) {
+  if (busy) return;
+  const from = document.activeElement;
+  busy = true; say(''); document.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try { show(await call(name, { id: post.id, ...args })); return true; }
+  catch (e) { say(e.message); return false; }
+  finally { busy = false; document.querySelectorAll('button').forEach((b) => { b.disabled = false; }); if (from?.offsetParent) from.focus({ preventScroll: true }); }
+}
+
+function closeEditor() { $('form').hidden = true; $('read').hidden = false; }
+$('edit').onclick = () => { say(''); $('f-headline').value = post.headline; $('f-caption').value = post.caption; $('read').hidden = $('plan').hidden = true; $('form').hidden = false; $('f-headline').focus(); };
+$('cancel').onclick = () => { closeEditor(); say(''); show({ post, image, key }); $('edit').focus(); };
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const headline = $('f-headline').value.trim(), caption = $('f-caption').value.trim();
+  if (!headline || !caption) return say('Please fill in the headline and the caption.');
+  if (headline === post.headline && caption === post.caption) return $('cancel').click();
+  if (await act('edit_post', { headline, caption })) tell(`The person changed the text of post ${post.id}. Headline: "${headline}". Caption: "${caption}". It is now version ${post.version} and any earlier approval no longer counts.`);
+};
+$('retry').onclick = () => act('retry_post');
+$('when').oninput = () => { touchedTime = true; };
+$('plan').onsubmit = async (e) => {
+  e.preventDefault();
+  const when = new Date($('when').value);
+  if (Number.isNaN(+when)) return say('Please choose a day and time.');
+  if (await act('approve_post', { version: post.version, when: when.toISOString(), key })) { touchedTime = false; tell(`The person approved post ${post.id}, version ${post.version}, for ${post.scheduledFor}. Demo: nothing is really published.`); }
+};
+// Lets the chat model know what the person did on the screen. The action itself never depends on it.
+const tell = (text) => { app?.updateModelContext({ content: [{ type: 'text', text }] }).catch(() => {}); };
+
+$('download').onclick = async () => {
+  say('');
+  try {
+    const img = new Image(); img.src = imageUrl(); await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const url = canvas.toDataURL('image/png'), name = `post-${post.format}-v${post.version}.png`;
+    if (local) return Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    const r = await app.downloadFile({ contents: [{ type: 'resource', resource: { uri: `file:///${name}`, mimeType: 'image/png', blob: url.split(',')[1] } }] });
+    if (r.isError) say('The download was cancelled.');
+  } catch { say('This chat app does not allow downloads from here.'); }
+};
+
+if (local) {
+  try { show(await call('get_post', { id: local.id, wait: false })); } catch (e) { document.querySelector('main').hidden = false; $('read').hidden = true; $('title').textContent = 'Post not found'; say(e.message); }
+} else {
+  const theme = (c) => { if (c?.theme) document.documentElement.style.colorScheme = c.theme; if (c?.styles?.variables?.['--font-sans']) document.documentElement.style.setProperty('--font-sans', c.styles.variables['--font-sans']); };
+  app = new McpApp({ name: 'post-studio-preview', version: '0.1.0' }, {}, { autoResize: true });
+  app.ontoolresult = (r) => { if (r.isError) { document.querySelector('main').hidden = false; $('art').hidden = $('read').hidden = true; $('title').textContent = 'That did not work'; say(r.content?.find((c) => c.type === 'text')?.text); } else show(r._meta?.['post-studio/screen']); };
+  app.onhostcontextchanged = theme;
+  await app.connect();
+  theme(app.getHostContext());
+}
+</script>
+</body>
+</html>
